@@ -4,8 +4,7 @@ on: [push]
 
 jobs:
   # Tests the generated client on every supported Python minor
-  # (pyproject.toml: python >=3.11). Holds no publish permissions, so the
-  # matrix never publishes; the build job below publishes once.
+  # (pyproject.toml: python >=3.11). Holds no publish permissions.
   test:
     runs-on: ubuntu-latest
     permissions:
@@ -41,13 +40,13 @@ jobs:
       working-directory: ./generated-python
       run: poetry install --with dev && poetry run pytest test/
 
+  # Builds the sdist and wheel once, after every test leg passes, and hands
+  # them to the publish job as an artifact. Holds no publish permissions.
   build:
-
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-      id-token: write
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,8 +55,6 @@ jobs:
       with:
         java-version: '17'
         distribution: 'temurin'
-        server-id: github # Value of the distributionManagement/repository/id field of the pom.xml
-        settings-path: ${{ github.workspace }} # location for the settings.xml file
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
@@ -66,31 +63,63 @@ jobs:
       uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1.4.2
       with:
         version: 2.5.2
-    - name: Show Poetry version
-      run: poetry --version
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
     - name: Generate Python client
       run: ./gradlew generatePythonClient
-    # Fail fast if pyproject.toml changed without regenerating poetry.lock,
-    # so every install below resolves only from the committed lock.
+    # Fail fast if pyproject.toml changed without regenerating poetry.lock.
     - name: Verify poetry.lock matches pyproject.toml
       working-directory: ./generated-python
       run: poetry check --lock
+    # TestPyPI never accepts the same version twice, so every non-release
+    # build gets the next patch as a PEP 440 dev release, e.g. 1.1.0 ->
+    # 1.1.1.dev42. release* branches build the version in pyproject.toml.
+    - name: Set dev version
+      if: ${{ !startsWith(github.ref, 'refs/heads/release') }}
+      working-directory: ./generated-python
+      env:
+        RUN_NUMBER: ${{ github.run_number }}
+      run: |
+        base="$(poetry version --short)"
+        IFS=. read -r major minor patch <<< "$base"
+        poetry version "${major}.${minor}.$((patch + 1)).dev${RUN_NUMBER}"
     - name: Build with Poetry
       working-directory: ./generated-python
       run: poetry build
-    - name: Run Unit Tests
-      working-directory: ./generated-python
-      run: poetry install --with dev && poetry run pytest test/
-    - name: Publish package distributions to TestPyPI
+    - name: Upload dist
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dist
+        path: generated-python/dist/
+        if-no-files-found: error
+
+  # Publishes the built dist only. Runs no Poetry, pytest or Gradle, so no
+  # build or test code ever runs while the OIDC publish token is available.
+  # dev -> TestPyPI (environment testpypi), release* -> PyPI (environment
+  # pypi). PyPI trusted publishing is bound to this file name and the
+  # environment name; change them on pypi.org/test.pypi.org at the same time.
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/release')
+    runs-on: ubuntu-latest
+    environment: ${{ startsWith(github.ref, 'refs/heads/release') && 'pypi' || 'testpypi' }}
+    permissions:
+      id-token: write
+
+    steps:
+    - name: Download dist
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dist
+        path: dist/
+    - name: Publish to TestPyPI
       if: github.ref == 'refs/heads/dev'
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         repository-url: https://test.pypi.org/legacy/
-        packages-dir: generated-python/dist/
-    - name: Publish release package to PyPI
+        packages-dir: dist/
+    - name: Publish to PyPI
       if: startsWith(github.ref, 'refs/heads/release')
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
-        packages-dir: generated-python/dist/
+        packages-dir: dist/
