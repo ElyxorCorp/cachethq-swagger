@@ -11,4 +11,5 @@ To use the java client library, clone the repo, run `./gradlew build`, go into t
 
 ## Python
 - publish location: [PyPI](https://pypi.org/project/cachethq-client/) 
+- requires Python 3.11+ (1.1.0 and later; 1.0.x supported 3.8+)
 - generated API docs: https://github.com/ElyxorCorp/cachethq-swagger/blob/dev/api-doc/README.md
