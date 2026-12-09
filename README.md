@@ -5,7 +5,9 @@ Using a OpenAPI v2.0 swagger file, this project generates api client libraries i
 
 ## Java
 - generator library: okhttp-gson
-- publish location: Elyxor Artifactory (not currently publicly available)
+- publish location: Elyxor's AWS CodeArtifact repository `internal-snapshots` (internal only). Every push to `dev` publishes a `-SNAPSHOT`.
+- coordinates: `com.elyxor.cachethq:cachethq-api-okhttp-gson-client:<version>-SNAPSHOT`
+- to consume it, follow [AWS CodeArtifact Onboarding at Elyxor](https://elyxor.atlassian.net/wiki/spaces/DOP/pages/4408246312) and limit the repository to `includeGroup("com.elyxor.cachethq")`
 
 To use the java client library, clone the repo, run `./gradlew build`, go into the `generated` folder and run `./gradlew build`.  
 

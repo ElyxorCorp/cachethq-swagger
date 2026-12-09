@@ -3,9 +3,6 @@ name: Java Build and Publish
 on: [push]
 
 jobs:
-  # Build only. The old Maven publish step was removed (EBP-1017): its
-  # host no longer exists. Java snapshots return as a separate, gated
-  # CodeArtifact publish job (EBP-1019).
   build:
 
     runs-on: ubuntu-latest
@@ -25,3 +22,71 @@ jobs:
 
     - name: Build with Gradle
       run: ./gradlew build
+
+  # Publishes -SNAPSHOT builds of dev to CodeArtifact internal-snapshots
+  # (EBP-1019). AWS trusts only this repo's codeartifact-snapshots
+  # environment, and that environment accepts deployments from dev only.
+  publish-snapshot:
+    needs: build
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    environment: codeartifact-snapshots
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CODEARTIFACT_DOMAIN: elyxor
+      CODEARTIFACT_DOMAIN_OWNER: '028255657463'
+      CODEARTIFACT_REPOSITORY: internal-snapshots
+      AWS_REGION: us-east-1
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+    # internal-snapshots takes -SNAPSHOT versions only. Stop before
+    # assuming the role if the build would publish anything else.
+    - name: Check the version is a snapshot
+      run: |
+        version="$(./gradlew -q properties --property version \
+          | awk '/^version: / { print $2 }')"
+        echo "Version: ${version}"
+        case "$version" in
+          *-SNAPSHOT) ;;
+          *) echo "::error::${version:-<empty>} is not a -SNAPSHOT version"
+             exit 1 ;;
+        esac
+
+    - name: Assume the CodeArtifact publisher role
+      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      with:
+        role-to-assume: arn:aws:iam::028255657463:role/codeartifact-publisher-snapshots-github
+        role-session-name: cachethq-swagger-${{ github.run_id }}
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Get a CodeArtifact token and endpoint
+      run: |
+        token="$(aws codeartifact get-authorization-token \
+          --domain "$CODEARTIFACT_DOMAIN" \
+          --domain-owner "$CODEARTIFACT_DOMAIN_OWNER" \
+          --duration-seconds 900 \
+          --query authorizationToken --output text)"
+        echo "::add-mask::${token}"
+        url="$(aws codeartifact get-repository-endpoint \
+          --domain "$CODEARTIFACT_DOMAIN" \
+          --domain-owner "$CODEARTIFACT_DOMAIN_OWNER" \
+          --repository "$CODEARTIFACT_REPOSITORY" \
+          --format maven \
+          --query repositoryEndpoint --output text)"
+        echo "CODEARTIFACT_AUTH_TOKEN=${token}" >> "$GITHUB_ENV"
+        echo "CODEARTIFACT_URL=${url}" >> "$GITHUB_ENV"
+
+    - name: Publish to CodeArtifact
+      run: ./gradlew publish
