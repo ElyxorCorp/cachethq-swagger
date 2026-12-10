@@ -31,6 +31,12 @@ jobs:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     environment: codeartifact-snapshots
+    # Queue overlapping dev publishes so they can't race on
+    # maven-metadata.xml. GitHub keeps one waiting run; a newer push
+    # replaces it, which is fine for snapshots.
+    concurrency:
+      group: codeartifact-snapshots
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
