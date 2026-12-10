@@ -76,16 +76,13 @@ ext {
     if (gitBranch.startsWith('refs/heads/release')) {  // also set in
         project.version = getReleaseVersion()
         println 'Building release: ' + project.version
-        artifactoryRepo = 'libs-snapshot-local'
     } else if (gitBranch == 'dev') {
         println 'Building dev branch'
         project.version = getDevVersion(null)
-        artifactoryRepo = 'libs-snapshot-local'
     } else {
         def branchVersionIdentifier = gitBranch.replaceAll("\\W", "_")
         println 'Building branch: ' + branchVersionIdentifier
         project.version = getDevVersion(branchVersionIdentifier)
-        artifactoryRepo = 'libs-snapshot-local'
     }
 
     println 'Branch Ref: ' + gitBranchFullName + ' (' + gitHash + ')'
@@ -153,15 +150,25 @@ publishing {
             }
         }
     }
+    // CodeArtifact internal-snapshots (EBP-1019). The repository exists only
+    // when CODEARTIFACT_URL is set, so local builds have no publish target.
+    // CI sets both variables in the publish-snapshot job.
     repositories {
-        maven {
-            url = System.getenv('URL') + '/artifactory/' + artifactoryRepo
-            credentials(HttpHeaderCredentials) {
-                name = "X-JFrog-Art-API"
-                value = System.getenv('TOKEN')
+        def codeArtifactUrl = System.getenv('CODEARTIFACT_URL')
+        if (codeArtifactUrl) {
+            def codeArtifactToken = System.getenv('CODEARTIFACT_AUTH_TOKEN')
+            if (!codeArtifactToken) {
+                throw new GradleException(
+                        'CODEARTIFACT_URL is set but CODEARTIFACT_AUTH_TOKEN is not. ' +
+                        'Get one with aws codeartifact get-authorization-token.')
             }
-            authentication {
-                header(HttpHeaderAuthentication)
+            maven {
+                name = 'codeArtifact'
+                url = uri(codeArtifactUrl)
+                credentials {
+                    username = 'aws'
+                    password = codeArtifactToken
+                }
             }
         }
     }
