@@ -73,7 +73,9 @@ ext {
 
     currentJvm = Jvm.current()
 
-    if (gitBranch.startsWith('refs/heads/release')) {  // also set in
+    // gitBranch is the short name (dev, release/1.1). Same rule as the
+    // Python workflow's startsWith(github.ref, 'refs/heads/release').
+    if (gitBranch.startsWith('release')) {
         project.version = getReleaseVersion()
         println 'Building release: ' + project.version
     } else if (gitBranch == 'dev') {
