@@ -70,10 +70,24 @@ jobs:
              exit 1 ;;
         esac
 
+    # The role ARN is a variable on the codeartifact-snapshots environment,
+    # so the role can change in tf-elyxor-infra without a workflow change
+    # (EBP-1054: each GitHub repo has its own publisher roles).
+    - name: Check the publisher role variable is set
+      env:
+        ROLE_ARN: ${{ vars.CODEARTIFACT_PUBLISHER_ROLE_ARN }}
+      run: |
+        case "$ROLE_ARN" in
+          arn:aws:iam::*:role/codeartifact-publisher-*) ;;
+          *) echo "::error::Set CODEARTIFACT_PUBLISHER_ROLE_ARN on the" \
+               "codeartifact-snapshots environment to the publisher role ARN"
+             exit 1 ;;
+        esac
+
     - name: Assume the CodeArtifact publisher role
       uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
       with:
-        role-to-assume: arn:aws:iam::028255657463:role/codeartifact-publisher-snapshots-github
+        role-to-assume: ${{ vars.CODEARTIFACT_PUBLISHER_ROLE_ARN }}
         role-session-name: cachethq-swagger-${{ github.run_id }}
         aws-region: ${{ env.AWS_REGION }}
 
