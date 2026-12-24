@@ -163,7 +163,7 @@ publishing {
             }
         }
     }
-    // CodeArtifact internal-snapshots (EBP-1019). The repository exists only
+    // CodeArtifact internal-snapshots. The repository exists only
     // when CODEARTIFACT_URL is set, so local builds have no publish target.
     // CI sets both variables in the publish-snapshot job.
     repositories {
