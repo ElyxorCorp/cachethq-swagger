@@ -46,7 +46,9 @@ dependencies {
     swaggerCodegen 'io.swagger.codegen.v3:swagger-codegen:3.0.86'
 
     implementation 'io.swagger.core.v3:swagger-annotations:2.2.20'
-    implementation 'com.squareup.okhttp:okhttp:2.7.5'
+    // api, not implementation: ApiClient's public methods take and return
+    // okhttp types (Call, OkHttpClient), so consumers need it to compile.
+    api 'com.squareup.okhttp:okhttp:2.7.5'
     implementation 'com.squareup.okhttp:logging-interceptor:2.7.5'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.16.1'
     implementation 'com.google.code.gson:gson:2.10.1'
