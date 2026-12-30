@@ -51,7 +51,9 @@ dependencies {
     api 'com.squareup.okhttp:okhttp:2.7.5'
     implementation 'com.squareup.okhttp:logging-interceptor:2.7.5'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.16.1'
-    implementation 'com.google.code.gson:gson:2.10.1'
+    // api, not implementation: JSON's public methods take and return Gson
+    // types (Gson, GsonBuilder, TypeAdapter), so consumers need it to compile.
+    api 'com.google.code.gson:gson:2.10.1'
     implementation 'joda-time:joda-time:2.12.6'
     implementation 'io.gsonfire:gson-fire:1.9.0'
     implementation 'javax.annotation:javax.annotation-api:1.3.2'
